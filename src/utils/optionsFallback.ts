@@ -1,7 +1,9 @@
+import { Quaternion, Vector3 } from "three";
 import {
   GizmoAxisOptions,
   GizmoOptions,
   GizmoOptionsFallback,
+  GizmoVec3,
 } from "../types";
 import {
   GIZMO_MAIN_AXES,
@@ -61,12 +63,9 @@ export const optionsFallback = (
     smoothness: 18,
     animated: true,
     speed: 1,
-    poleUp: {
-      // Tumble-from-front default: the roll reached by rotating the front
-      // (+Z) view over the cube's top/bottom edge.
-      top: [0, 0, -1],
-      bottom: [0, 0, 1],
-    },
+    up: [0, 1, 0],
+    turntable: false,
+    poleUp: defaultPoleUp(options.up),
     homeView: null,
     buttons: {
       roll: true,
@@ -138,6 +137,25 @@ export const optionsFallback = (
 
   return options as GizmoOptionsFallback;
 };
+
+/**
+ * Tumble-from-front default: the roll reached by rotating the front (+Z) view
+ * over the cube's top/bottom edge, rotated along with a non-default `up`.
+ */
+function defaultPoleUp(up: GizmoVec3 = [0, 1, 0]) {
+  const rotation = new Quaternion().setFromUnitVectors(
+    new Vector3(0, 1, 0),
+    new Vector3(...up).normalize()
+  );
+  const rotate = (v: GizmoVec3) =>
+    snap(new Vector3(...v).applyQuaternion(rotation).toArray());
+
+  return { top: rotate([0, 0, -1]), bottom: rotate([0, 0, 1]) };
+}
+
+/** Removes floating-point noise (and -0) so the defaults stay readable. */
+const snap = (v: number[]) =>
+  v.map((c) => Math.round(c * 1e12) / 1e12 + 0) as GizmoVec3;
 
 function assignNestedDefaults<T>(target: T, ...defaultObjects: T[]) {
   if (

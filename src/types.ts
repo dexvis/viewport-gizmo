@@ -73,10 +73,28 @@ export type GizmoOptions = {
   className?: string;
 
   /**
-   * Screen-up vectors for the two views that look along the world up axis (+Y),
+   * The world up axis: side views keep it as screen-up, the two views along it
+   * are the pole views, and dragging the cube orbits around it. Default
+   * `[0, 1, 0]`; use `[0, 0, 1]` for Z-up (CAD) scenes. Face labels stay keyed
+   * by axis, so a Z-up scene also sets e.g. `z: { label: "Top" }`.
+   */
+  up?: GizmoVec3;
+
+  /**
+   * Keep `camera.up` on the world `up` axis after every view change, so attached
+   * OrbitControls keep orbiting around world up (CAD "turntable") instead of
+   * around the screen-vertical axis of a Top/Bottom view. Pole views still get
+   * their `poleUp` roll: the camera stops a hair (1e-4 rad) off the pole.
+   * Rolls are undone by the controls in this mode. Default `false`
+   */
+  turntable?: boolean;
+
+  /**
+   * Screen-up vectors for the two views that look along the world up axis,
    * where "keep world up on screen" has no answer. Defaults to the orientation
    * reached by tumbling from the front (+Z) view over the cube's horizontal edge:
-   * `top: [0, 0, -1]`, `bottom: [0, 0, 1]`.
+   * `top: [0, 0, -1]`, `bottom: [0, 0, 1]` — for a different `up` these
+   * defaults are rotated along with it (Z-up: `top: [0, 1, 0]`, `bottom: [0, -1, 0]`).
    *
    * These also orient the Top/Bottom face labels so the text reads upright when
    * the view arrives at that face.

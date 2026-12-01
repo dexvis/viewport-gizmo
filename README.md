@@ -29,7 +29,7 @@ The gizmo works with `WebGLRenderer` and `WebGPURenderer`.
 
 ### Axis conventions
 
-The world up axis is +Y. Views that look along ±Y (Top/Bottom) have no natural
+The world up axis is +Y by default (see [Z-up scenes](#z-up-cad-scenes)). Views that look along ±Y (Top/Bottom) have no natural
 screen-up — the projection of world up onto the screen vanishes — so their roll
 comes from the `poleUp` option instead of a floating-point accident:
 
@@ -55,6 +55,31 @@ the front (+Z) view over the cube's top or bottom edge (`top: [0, 0, -1]`,
 
 The same rule orients the Top/Bottom face labels, so the label text always
 reads upright when the camera arrives at the face.
+
+### Z-up (CAD) scenes
+
+Set `up` for worlds that are not Y-up. Side views then keep that axis as
+screen-up, the pole views are the ones along it, and dragging the cube orbits
+around it. The default `poleUp` turns with `up`; for Z-up the Top view has X
+right and Y toward the top of the screen. Face labels stay keyed by axis, so
+name them for your convention:
+
+CAD users usually also want `turntable: true`: `camera.up` then stays on
+`up`, so attached OrbitControls keep orbiting around it after a Top/Bottom
+view instead of tumbling around the screen-vertical axis.
+
+```ts
+new ViewportGizmo(camera, renderer, {
+  up: [0, 0, 1],
+  turntable: true,
+  z: { label: "Top" },
+  nz: { label: "Bottom" },
+  ny: { label: "Front" },
+  y: { label: "Back" },
+  x: { label: "Right" },
+  nx: { label: "Left" },
+});
+```
 
 ### Roll, home, and programmatic views
 

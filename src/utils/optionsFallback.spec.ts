@@ -48,6 +48,26 @@ describe("optionsFallback", () => {
     expect(options.poleUp.bottom).toEqual([0, 0, 1]);
   });
 
+  it("defaults up to +Y", () => {
+    expect(optionsFallback({}).up).toEqual([0, 1, 0]);
+  });
+
+  it("rotates the default poleUp along with a Z-up axis", () => {
+    const options = optionsFallback({ up: [0, 0, 1] });
+
+    expect(options.up).toEqual([0, 0, 1]);
+    expect(options.poleUp).toEqual({ top: [0, 1, 0], bottom: [0, -1, 0] });
+  });
+
+  it("keeps a configured poleUp for a custom up axis", () => {
+    const options = optionsFallback({
+      up: [0, 0, 1],
+      poleUp: { top: [-1, 0, 0] },
+    });
+
+    expect(options.poleUp).toEqual({ top: [-1, 0, 0], bottom: [0, -1, 0] });
+  });
+
   it("lets negative axes inherit from their positive counterpart", () => {
     const options = optionsFallback({ x: { color: 0x123456 } });
 

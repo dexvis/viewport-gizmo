@@ -186,3 +186,66 @@ describe("roll composition", () => {
     expectVector(up, [0, 0, -1]);
   });
 });
+
+describe("Z-up world (CAD convention)", () => {
+  const Z_UP = new Vector3(0, 0, 1);
+  // The default poleUp rotated from Y-up to Z-up (see optionsFallback).
+  const Z_UP_POLE_UP: PoleUp = { top: [0, 1, 0], bottom: [0, -1, 0] };
+
+  it("keeps +Z as screen-up for side views", () => {
+    const out = new Vector3();
+    resolveViewUp(new Vector3(0, -1, 0), Z_UP_POLE_UP, out, Z_UP);
+    expectVector(out, [0, 0, 1]);
+    resolveViewUp(new Vector3(1, 0, 0), Z_UP_POLE_UP, out, Z_UP);
+    expectVector(out, [0, 0, 1]);
+  });
+
+  it("treats a view along Y as a side view, not a pole", () => {
+    const out = new Vector3();
+    resolveViewUp(new Vector3(0, 1, 0), Z_UP_POLE_UP, out, Z_UP);
+    expectVector(out, [0, 0, 1]);
+  });
+
+  it("uses poleUp for the views along ±Z", () => {
+    const out = new Vector3();
+    resolveViewUp(new Vector3(0, 0, 1), Z_UP_POLE_UP, out, Z_UP);
+    expectVector(out, [0, 1, 0]);
+    resolveViewUp(new Vector3(0, 0, -1), Z_UP_POLE_UP, out, Z_UP);
+    expectVector(out, [0, -1, 0]);
+  });
+
+  it("front view (camera on -Y): Z up on screen, X right", () => {
+    const direction = new Vector3(0, -1, 0);
+    const q = viewQuaternion(
+      direction,
+      resolveViewUp(direction, Z_UP_POLE_UP, new Vector3(), Z_UP),
+      new Quaternion()
+    );
+    const { right, up } = screenAxes(q);
+    expectVector(up, [0, 0, 1]);
+    expectVector(right, [1, 0, 0]);
+  });
+
+  it("top view (camera on +Z): Y up on screen, X right", () => {
+    const direction = new Vector3(0, 0, 1);
+    const q = viewQuaternion(
+      direction,
+      resolveViewUp(direction, Z_UP_POLE_UP, new Vector3(), Z_UP),
+      new Quaternion()
+    );
+    const { right, up } = screenAxes(q);
+    expectVector(up, [0, 1, 0]);
+    expectVector(right, [1, 0, 0]);
+  });
+
+  it("orients the +Z face label like the top view camera", () => {
+    const normal = new Vector3(0, 0, 1);
+    const face = faceQuaternion(normal, Z_UP_POLE_UP, new Quaternion(), Z_UP);
+    const camera = viewQuaternion(
+      normal,
+      resolveViewUp(normal, Z_UP_POLE_UP, new Vector3(), Z_UP),
+      new Quaternion()
+    );
+    expect(face.angleTo(camera)).toBeCloseTo(0, 10);
+  });
+});

@@ -17,6 +17,7 @@ export const axesFaces = (
 ): GizmoAxisObject[] => {
   const normal = new Vector3();
   const { radius, smoothness, poleUp } = options;
+  const up = new Vector3(...options.up).normalize();
   const geometry = roundedRectangleGeometry(radius, smoothness, 2, 2);
 
   return GIZMO_AXES.map((_, i) => {
@@ -44,7 +45,7 @@ export const axesFaces = (
     // Orient the face so its label reads upright when the camera arrives at
     // this face's view — one rule for all six faces, poleUp included.
     normal.copy(face.position).normalize();
-    faceQuaternion(normal, poleUp, face.quaternion);
+    faceQuaternion(normal, poleUp, face.quaternion, up);
 
     face.scale.setScalar(scale);
     face.renderOrder = 1;

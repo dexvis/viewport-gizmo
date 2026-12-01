@@ -37,7 +37,7 @@ import { optionsFallback } from "./utils/optionsFallback";
 import { MathUtils } from "three";
 import { axesObjects } from "./utils/axesObjects";
 import { axisHover } from "./utils/axisHover";
-import { resolveViewUp, viewQuaternion } from "./orientation";
+import { POLE_THRESHOLD, resolveViewUp, viewQuaternion } from "./orientation";
 import type { WebGPURenderer } from "three/webgpu";
 
 export type { GizmoOptions, ViewportGizmoEventMap, GizmoAxisOptions };
@@ -48,16 +48,21 @@ const _vec3 = /*@__PURE__*/ new Vector3();
 const _vec3b = /*@__PURE__*/ new Vector3();
 const _vec4 = /*@__PURE__*/ new Vector4();
 const _quat = /*@__PURE__*/ new Quaternion();
+const _quatInverse = /*@__PURE__*/ new Quaternion();
 const _yAxis = /*@__PURE__*/ new Vector3(0, 1, 0);
 const _zAxis = /*@__PURE__*/ new Vector3(0, 0, 1);
+
+/** How far (radians) turntable mode keeps a pole view off the pole. */
+const POLE_NUDGE = 1e-4;
 
 /**
  * ViewportGizmo is a 3D camera orientation controller: an interactive cube that
  * shows the current camera orientation and changes the view through clicking
  * its faces/edges/corners, dragging, rolling, or jumping to the home view.
  *
- * The world up axis is +Y. Views looking along ±Y take their screen-up from
- * the `poleUp` option, so "Top" arrives with a defined, configurable roll.
+ * The world up axis is +Y unless set by the `up` option. Views looking along
+ * the up axis take their screen-up from the `poleUp` option, so "Top" arrives
+ * with a defined, configurable roll.
  *
  * @fires ViewportGizmo#start - Fired when a view change interaction begins
  * @fires ViewportGizmo#change - Fired during view changes
@@ -115,6 +120,7 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
   private _quaternionStart = new Quaternion();
   private _quaternionEnd = new Quaternion();
   private _upEnd = new Vector3(0, 1, 0);
+  private _up = new Vector3(0, 1, 0);
   private _pointerStart = new Vector2();
   private _focus: GizmoAxisObject | null = null;
   private _placement!: GizmoOptionsFallback["placement"];
@@ -173,6 +179,7 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
 
     this.options = options;
     this._options = optionsFallback(options);
+    this._up.fromArray(this._options.up).normalize();
 
     this._camera = new PerspectiveCamera(26, 1, 5, 10);
     this._camera.position.set(0, 0, 7);
@@ -347,7 +354,7 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
     _vec3.fromArray(view.direction).normalize();
 
     if (view.up) _vec3b.fromArray(view.up).normalize();
-    else resolveViewUp(_vec3, this._options.poleUp, _vec3b);
+    else resolveViewUp(_vec3, this._options.poleUp, _vec3b, this._up);
 
     this._startTransition(_vec3, _vec3b);
     this.dispatchEvent({ type: "change" });
@@ -518,7 +525,8 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
    * @private
    */
   private _finishTransition() {
-    this.camera.up.copy(this._upEnd);
+    if (this._options.turntable) this._keepWorldUp();
+    else this.camera.up.copy(this._upEnd);
     this._syncControlsUp();
 
     if (this._controls) {
@@ -528,6 +536,29 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
 
     this.animating = false;
     this.dispatchEvent({ type: "end" });
+  }
+
+  /**
+   * Turntable mode: `camera.up` stays on world up. At a pole that alone leaves
+   * the roll undefined, so the camera moves a hair off the pole along the
+   * requested screen-up; looking at the target with world up then lands on
+   * exactly that roll (and OrbitControls keeps it, as it keeps the azimuth).
+   *
+   * @private
+   */
+  private _keepWorldUp() {
+    const camera = this.camera;
+    camera.up.copy(this._up);
+
+    const offset = _vec3.subVectors(camera.position, this.target);
+    const distance = offset.length();
+    const alongUp = offset.dot(this._up);
+    if (Math.abs(alongUp) < POLE_THRESHOLD * distance) return;
+
+    // Top: move away from screen-up; Bottom (looking up, mirrored): toward it.
+    const nudge = -Math.sign(alongUp) * distance * POLE_NUDGE;
+    camera.position.addScaledVector(this._upEnd, nudge);
+    camera.lookAt(this.target);
   }
 
   /**
@@ -604,7 +635,7 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
    */
   private _setOrientation(position: Vector3) {
     _vec3.copy(position).normalize();
-    resolveViewUp(_vec3, this._options.poleUp, _vec3b);
+    resolveViewUp(_vec3, this._options.poleUp, _vec3b, this._up);
     this._startTransition(_vec3, _vec3b);
   }
 
@@ -628,7 +659,10 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
         .sub(this._pointerStart)
         .multiplyScalar((1 / this._domRect.width) * Math.PI);
 
-      const direction = _vec3.subVectors(this.camera.position, this.target);
+      this._setUpFrame();
+      const direction = _vec3
+        .subVectors(this.camera.position, this.target)
+        .applyQuaternion(_quat);
 
       const spherical = _spherical.setFromVector3(direction);
 
@@ -639,7 +673,10 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
         Math.PI - GIZMO_EPSILON
       );
 
-      this.camera.position.setFromSpherical(spherical).add(this.target);
+      this.camera.position
+        .setFromSpherical(spherical)
+        .applyQuaternion(_quatInverse)
+        .add(this.target);
 
       this.camera.lookAt(this.target);
 
@@ -669,7 +706,10 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
     e.preventDefault();
     this._pointerStart.set(e.clientX, e.clientY);
 
-    const direction = _vec3.subVectors(this.camera.position, this.target);
+    this._setUpFrame();
+    const direction = _vec3
+      .subVectors(this.camera.position, this.target)
+      .applyQuaternion(_quat);
 
     const initialSpherical = _spherical.setFromVector3(direction);
     const initialTheta = initialSpherical.theta;
@@ -680,6 +720,17 @@ export class ViewportGizmo extends Object3D<ViewportGizmoEventMap> {
     document.addEventListener("pointerup", endDrag, false);
 
     this.dispatchEvent({ type: "start" });
+  }
+
+  /**
+   * Spherical coordinates orbit around +Y, so dragging works in a frame where
+   * the world `up` is +Y: `_quat` maps world into that frame, `_quatInverse` back.
+   *
+   * @private
+   */
+  private _setUpFrame() {
+    _quat.setFromUnitVectors(this._up, _yAxis);
+    _quatInverse.copy(_quat).invert();
   }
 
   /**
